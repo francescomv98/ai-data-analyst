@@ -104,7 +104,13 @@ Date,Product,Region,Revenue
 2025-01-15,Mouse,South,200
 ```
 
-The separator is detected automatically: `,`, `;` and tab are supported. Files separated by `;`, like the ones Excel saves with Italian settings, can write decimals with a comma (`1500,50`).
+The separator is detected automatically: `,`, `;` and tab are supported. Files can be saved in UTF-8 or in the Windows encoding Excel uses for plain CSV files (cp1252).
+
+Files separated by `;`, like the ones Excel saves with Italian settings, are read with the Italian conventions:
+- numbers with a decimal comma and an optional `.` for the thousands: `1500,50`, `1.500` (one thousand five hundred), `1.500,50`
+- dates as day/month/year: `03/01/2025` is 3 January 2025
+
+ISO dates (`2025-01-03`) work with every separator.
 
 The `data/` folder has a valid sample (`sales.csv`) and some broken files used to test the validation (`sales_dirty.csv`, `sales_empty.csv`, `sales_missing_columns.csv`, `sales_invalid.csv`).
 
