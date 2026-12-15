@@ -1,3 +1,9 @@
+import os
+
+# The settings need an API key at import time. The tests never call the real
+# API, so a placeholder lets them run without a .env file.
+os.environ.setdefault("OPENAI_API_KEY", "test-key")
+
 import matplotlib
 import pandas as pd
 import pytest
