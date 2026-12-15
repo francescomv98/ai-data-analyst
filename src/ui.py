@@ -109,16 +109,20 @@ def create_interface() -> gr.Blocks:
 
         chart = gr.Plot(label="Chart")
 
+        # A new or removed file clears the previous answer, which referred to
+        # the old data.
+        clear_results = {"fn": lambda: ("", None, None), "outputs": [message, table, chart]}
+
         file_input.upload(
             fn=upload_csv,
             inputs=file_input,
             outputs=[dataframe_state, upload_status]
-        )
+        ).then(**clear_results)
 
         file_input.clear(
             fn=lambda: (None, ""),
             outputs=[dataframe_state, upload_status]
-        )
+        ).then(**clear_results)
 
         # The button and the Enter key run the same analysis.
         gr.on(

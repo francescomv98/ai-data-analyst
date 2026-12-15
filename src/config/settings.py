@@ -21,7 +21,11 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
-        env_file_encoding="utf-8"
+        env_file_encoding="utf-8",
+        # Keep working with .env files that still set options removed from the
+        # app, such as UPLOAD_DIRECTORY.
+        extra="ignore",
+        str_strip_whitespace=True
     )
 
 def load_settings() -> Settings:
@@ -36,7 +40,7 @@ def load_settings() -> Settings:
             raise SystemExit(MISSING_KEY_MESSAGE) from None
         raise SystemExit(f"Invalid configuration in .env:\n{e}") from None
 
-    if loaded.openai_api_key.strip() in ("", PLACEHOLDER_API_KEY):
+    if loaded.openai_api_key in ("", PLACEHOLDER_API_KEY):
         raise SystemExit(MISSING_KEY_MESSAGE)
 
     return loaded
