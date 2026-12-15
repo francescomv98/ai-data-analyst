@@ -21,13 +21,13 @@ The goal of the project is to show a simple AI agent workflow: the LLM understan
 
 ## Features
 
-- CSV upload from the browser, with validation and clear error messages
+- CSV upload from the browser, with validation and clear error messages (missing columns, invalid revenue or dates, files that are not CSV)
 - Questions in natural language, classified by an OpenAI model
 - Average revenue, top products, best region and monthly revenue analysis
 - Charts generated automatically with Matplotlib
 - The UI opens in the browser as soon as the app starts
 - Logging to console and to `logs/app.log`
-- Configuration through a `.env` file (Pydantic Settings)
+- Configuration through a `.env` file (Pydantic Settings), with a ready-made `.env.example`
 - Unit tests with pytest
 
 ---
@@ -49,14 +49,14 @@ User question ──> OpenAI client ──> action (e.g. best_region)
           Answer + table + chart in Gradio
 ```
 
-1. The user uploads a CSV file. It is checked for required columns, valid revenue values and valid dates.
+1. The user uploads a CSV file. It is checked for required columns, valid revenue values and valid dates. Spaces around the column names are ignored, and revenue and dates are converted once, when the file is loaded.
 2. The user asks a question.
 3. The OpenAI client maps the question to one of the supported actions.
 4. The agent runs the matching Pandas analysis.
 5. If it makes sense, a chart is generated.
 6. The answer, the table and the chart are shown in the interface.
 
-The model is only used to understand the question: all the numbers are computed locally with Pandas, so the results don't depend on the LLM.
+The model is only used to understand the question: all the numbers are computed locally with Pandas, so the results don't depend on the LLM. A single OpenAI client is shared by all the questions, so the connection to the API is reused. If the request to OpenAI fails, the interface shows the reason instead of a generic error.
 
 ---
 
@@ -65,7 +65,7 @@ The model is only used to understand the question: all the numbers are computed 
 | Component | File | What it does |
 |---|---|---|
 | Agent | `src/agent.py` | Gets the action from the LLM and runs the right analysis |
-| Data Loader | `src/data_loader.py` | Loads the CSV and validates columns, revenue and dates |
+| Data Loader | `src/data_loader.py` | Loads the CSV, validates columns, revenue and dates and converts them |
 | OpenAI Client | `src/llm/openai_client.py` | Classifies the question into a supported action |
 | DataFrame Manager | `src/dataframe_manager.py` | Pandas analysis logic |
 | Chart Generator | `src/chart_generator.py` | Line and bar charts with Matplotlib |
@@ -142,17 +142,33 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Create a `.env` file in the project root. Only the API key is required, the other values have defaults:
+The configuration is read from a `.env` file in the project root. Create it by copying the template `.env.example`:
+
+```bash
+# Windows (PowerShell)
+Copy-Item .env.example .env
+
+# Windows (cmd)
+copy .env.example .env
+
+# Linux / macOS
+cp .env.example .env
+```
+
+Then open `.env` and set your OpenAI API key. Only the API key is required: the other values are optional and the ones in the template are the defaults.
 
 ```env
+# Required
 OPENAI_API_KEY=your_openai_api_key
 
-# optional
+# Optional (the values below are the defaults)
 APP_NAME=AI Data Analyst
 APP_VERSION=1.0.0
 CHAT_MODEL=gpt-4.1-mini
 LOG_DIRECTORY=logs
 ```
+
+The `.env` file is listed in `.gitignore`, so your key is never committed. Commit only `.env.example`.
 
 Relative paths (like `LOG_DIRECTORY`) are relative to the project root.
 
@@ -178,7 +194,7 @@ http://localhost:7860
 pytest
 ```
 
-The tests cover CSV loading and validation, the analysis operations, chart generation and the OpenAI client (with the API mocked, so no key or network is needed for those).
+The tests cover CSV loading and validation, the analysis operations, chart generation, the OpenAI client and the interface handlers. The OpenAI API is always mocked, so the tests need no API key, no network and no `.env` file.
 
 ---
 
@@ -202,7 +218,8 @@ ai-data-analyst/
 ├── data/                        # sample CSV files
 ├── docs/images/                 # screenshots
 ├── logs/                        # app.log (created at startup)
-├── .env
+├── .env.example                 # template for .env
+├── .env                         # your configuration (not committed)
 ├── requirements.txt
 ├── main.py
 └── README.md
