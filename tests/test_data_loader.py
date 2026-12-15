@@ -130,6 +130,62 @@ def test_load_semicolon_csv_with_dot_decimals(tmp_path):
 
     assert dataframe["Revenue"].tolist() == [1500.5]
 
+def test_load_semicolon_csv_with_thousands_separator(tmp_path):
+    """
+    In Italian files '.' groups the thousands: "1.500" is 1500, not 1.5.
+    """
+
+    file_path = tmp_path / "thousands.csv"
+    file_path.write_text(
+        "Date;Product;Region;Revenue\n"
+        "2025-01-03;Laptop;North;1.500\n"
+        "2025-01-04;Laptop;North;1.234.567,89\n"
+    )
+
+    dataframe = DataLoader.load_csv(file_path)
+
+    assert dataframe["Revenue"].tolist() == [1500, 1234567.89]
+
+def test_load_semicolon_csv_with_day_first_dates(tmp_path):
+    file_path = tmp_path / "italian_dates.csv"
+    file_path.write_text(
+        "Date;Product;Region;Revenue\n"
+        "03/01/2025;Laptop;North;10\n"
+        "15/02/2025;Mouse;South;20\n"
+    )
+
+    dataframe = DataLoader.load_csv(file_path)
+
+    assert dataframe["Date"].dt.strftime("%Y-%m-%d").tolist() == ["2025-01-03", "2025-02-15"]
+
+def test_load_semicolon_csv_with_iso_dates(tmp_path):
+    file_path = tmp_path / "iso_dates.csv"
+    file_path.write_text(
+        "Date;Product;Region;Revenue\n"
+        "2025-01-03;Laptop;North;10\n"
+    )
+
+    dataframe = DataLoader.load_csv(file_path)
+
+    assert dataframe["Date"].dt.strftime("%Y-%m-%d").tolist() == ["2025-01-03"]
+
+def test_load_csv_saved_in_cp1252(tmp_path):
+    """
+    Excel on Windows saves plain CSV files in cp1252, not UTF-8.
+    """
+
+    file_path = tmp_path / "cp1252.csv"
+    file_path.write_text(
+        "Date;Product;Region;Revenue\n"
+        "2025-01-03;Caffè;Città;10\n",
+        encoding="cp1252"
+    )
+
+    dataframe = DataLoader.load_csv(file_path)
+
+    assert dataframe["Product"].tolist() == ["Caffè"]
+    assert dataframe["Region"].tolist() == ["Città"]
+
 def test_load_csv_with_tab_separator(tmp_path):
     file_path = tmp_path / "tabs.csv"
     file_path.write_text(
