@@ -115,4 +115,8 @@ class ChartGenerator:
 
         ax.grid(axis="y", linestyle="--", alpha=0.4)
 
+        # Right-align the rotated labels so each one ends under its own tick.
         ax.tick_params(axis="x", labelrotation=30)
+
+        for label in ax.get_xticklabels():
+            label.set_horizontalalignment("right")
