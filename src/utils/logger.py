@@ -16,6 +16,10 @@ logger = logging.getLogger(settings.app_name)
 if not logger.handlers:
     logger.setLevel(logging.INFO)
 
+    # The handlers below already print and save every message: without this,
+    # any handler configured on the root logger would print them a second time.
+    logger.propagate = False
+
     formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(message)s")
 
     console_handler = logging.StreamHandler()
