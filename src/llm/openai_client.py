@@ -1,4 +1,4 @@
-from openai import OpenAI
+from openai import AuthenticationError, OpenAI
 from src.config.settings import settings
 from src.utils.logger import logger
 
@@ -84,6 +84,11 @@ class OpenAIClient:
                 instructions=SYSTEM_PROMPT,
                 input=user_request
             )
+        except AuthenticationError as e:
+            logger.error("OpenAI rejected the API key: %s", e)
+            raise RuntimeError(
+                "The OpenAI API key is not valid. Check OPENAI_API_KEY in the .env file."
+            ) from e
         except Exception as e:
             logger.error("OpenAI request failed: %s", e)
             raise RuntimeError("Failed to classify the user request.") from e
