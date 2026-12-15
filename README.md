@@ -97,9 +97,11 @@ The type of each column is detected from its values:
 
 | Type | When | Example |
 |---|---|---|
-| number | all the values are numbers | `1500`, `1500.5` |
-| date | all the values are dates | `2025-01-03` |
-| text | otherwise | `Laptop`, `North` |
+| number | all the values are numbers | `1500`, `1500.5`, `1,500.50`, `€ 1.500,00`, `12%` |
+| date | all the values are dates | `2025-01-03`, `2025-01-03 10:30` |
+| text | otherwise | `Laptop`, `North`, `+39 333 1234567` |
+
+Excel saves numbers as they are displayed, so currency symbols (`€`, `$`, `£`), percent signs and thousands separators are removed: `€ 1.500,00` becomes 1500 and `12%` becomes 12. Dates with a UTC offset (`2025-07-03T10:00:00+02:00`) keep the time as written, without the offset.
 
 Empty cells are missing values: they are skipped in the calculations, and in text columns they are grouped as `(missing)`. A column with even one value that is not a number (e.g. `abc`) is a text column, so it cannot be summed or averaged.
 
