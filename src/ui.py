@@ -1,8 +1,21 @@
+from functools import lru_cache
 import gradio as gr
 import pandas as pd
+from matplotlib.figure import Figure
 from src.agent import Agent
 from src.data_loader import DataLoader
+from src.llm.openai_client import OpenAIClient
 from src.utils.logger import logger
+
+AnalysisOutput = tuple[str, pd.DataFrame | None, Figure | None]
+
+@lru_cache(maxsize=1)
+def get_llm_client() -> OpenAIClient:
+    """
+    Return the OpenAI client shared by all requests, so its HTTP connections
+    are reused instead of being opened again for every question.
+    """
+    return OpenAIClient()
 
 def upload_csv(file_path: str | None) -> tuple[pd.DataFrame | None, str]:
     """
@@ -21,67 +34,42 @@ def upload_csv(file_path: str | None) -> tuple[pd.DataFrame | None, str]:
 
     try:
         dataframe = DataLoader.load_csv(file_path)
-    except (FileNotFoundError, ValueError) as e:
-        logger.error(f"Failed to load CSV: {e}")
+    except (FileNotFoundError, ValueError, RuntimeError) as e:
+        logger.error("Failed to load CSV: %s", e)
         return None, f"Could not load the file: {e}"
-    except Exception as e:
-        logger.error(f"Failed to load CSV: {e}")
+    except Exception:
+        logger.exception("Failed to load CSV.")
         return None, "Could not load the file."
 
     logger.info("CSV uploaded successfully.")
 
     return dataframe, f"File loaded: {len(dataframe)} rows."
 
-
-def analyze_request(dataframe: pd.DataFrame | None, question: str):
+def analyze_request(dataframe: pd.DataFrame | None, question: str | None) -> AnalysisOutput:
     """
     Analyze the user request.
 
     Returns:
-        message, table, chart
+        The answer message, the result table and the chart.
     """
 
     if dataframe is None:
-        return (
-            "Please upload a CSV file first.",
-            None,
-            None
-        )
+        return "Please upload a CSV file first.", None, None
 
     if not question or not question.strip():
-        return (
-            "Please enter a question.",
-            None,
-            None
-        )
+        return "Please enter a question.", None, None
 
     try:
-        agent = Agent(dataframe)
+        agent = Agent(dataframe, llm=get_llm_client())
+        result = agent.process_request(question.strip())
+    except (ValueError, RuntimeError) as e:
+        logger.error("Request processing failed: %s", e)
+        return str(e), None, None
+    except Exception:
+        logger.exception("Request processing failed.")
+        return "An unexpected error occurred.", None, None
 
-        result = agent.process_request(question)
-
-        return (
-            result["message"],
-            result["table"],
-            result["chart"]
-        )
-    except ValueError as e:
-        logger.error(f"Request processing failed: {e}")
-
-        return (
-            str(e),
-            None,
-            None
-        )
-    except Exception as e:
-        logger.error(f"Request processing failed: {e}")
-
-        return (
-            "An unexpected error occurred.",
-            None,
-            None
-        )
-
+    return result["message"], result["table"], result["chart"]
 
 def create_interface() -> gr.Blocks:
 
@@ -97,8 +85,7 @@ def create_interface() -> gr.Blocks:
 
         dataframe_state = gr.State()
 
-        with gr.Row():
-            file_input = gr.File(label="Upload CSV", file_types=[".csv"], type="filepath")
+        file_input = gr.File(label="Upload CSV", file_types=[".csv"], type="filepath")
 
         upload_status = gr.Markdown()
 
@@ -133,20 +120,9 @@ def create_interface() -> gr.Blocks:
             outputs=[dataframe_state, upload_status]
         )
 
-        analyze_button.click(
-            fn=analyze_request,
-            inputs=[
-                dataframe_state,
-                question
-            ],
-            outputs=[
-                message,
-                table,
-                chart
-            ]
-        )
-
-        question.submit(
+        # The button and the Enter key run the same analysis.
+        gr.on(
+            triggers=[analyze_button.click, question.submit],
             fn=analyze_request,
             inputs=[dataframe_state, question],
             outputs=[message, table, chart]
