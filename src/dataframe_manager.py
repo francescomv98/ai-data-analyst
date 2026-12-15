@@ -56,13 +56,17 @@ class DataFrameManager:
     """
     Runs the analyses described by an AnalysisRequest on a pandas DataFrame.
 
-    The DataFrame is only read, never modified, so it is not copied.
+    The DataFrame is only read, never modified, so it is not copied. Only the
+    description of its columns is saved in its attrs, to reuse it.
     """
 
     # How many values of a text column are shown to the LLM as examples, and
     # how long each one can be (a column of notes would fill the prompt).
     MAX_EXAMPLES = 10
     MAX_EXAMPLE_LENGTH = 50
+
+    # Key of the column descriptions saved in DataFrame.attrs.
+    DESCRIPTIONS_KEY = "column_descriptions"
 
     def __init__(self, dataframe: pd.DataFrame) -> None:
         """
@@ -97,7 +101,15 @@ class DataFrameManager:
         Describe the columns for the LLM: name, type and, to help it write
         filters, the most common values of text columns or the range of number
         and date columns.
+
+        The description takes seconds on large files and the data never
+        changes, so it is computed once and saved in the DataFrame's attrs.
         """
+
+        cached = self.df.attrs.get(self.DESCRIPTIONS_KEY)
+
+        if cached is not None:
+            return cached
 
         descriptions = []
 
@@ -123,6 +135,8 @@ class DataFrameManager:
                 description["range"] = [low, high]
 
             descriptions.append(description)
+
+        self.df.attrs[self.DESCRIPTIONS_KEY] = descriptions
 
         return descriptions
 
@@ -228,6 +242,11 @@ class DataFrameManager:
             raise ValueError(f"Column '{condition.column}' does not contain text, so 'contains' cannot be used on it.")
 
         value = self._filter_value(condition, column_type)
+
+        # A date without a time means the whole day: "equals 2025-01-03" also
+        # matches 2025-01-03 17:40, and "less_or_equal" includes that day.
+        if column_type == "date" and value == value.normalize():
+            series = series.dt.normalize()
 
         return getattr(series, COMPARISONS[operator])(value)
 

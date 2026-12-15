@@ -44,9 +44,12 @@ def upload_csv(file_path: str | None) -> tuple[pd.DataFrame | None, str]:
 
     logger.info("CSV uploaded successfully.")
 
-    # Show the detected columns, so the user knows what can be asked.
-    manager = DataFrameManager(dataframe)
-    columns = ", ".join(f"`{column}` ({manager.column_type(column)})" for column in dataframe.columns)
+    # Describing the columns now saves the time on the first question, and the
+    # description tells the user what can be asked.
+    columns = ", ".join(
+        f"`{column['name']}` ({column['type']})"
+        for column in DataFrameManager(dataframe).describe_columns()
+    )
 
     return dataframe, f"File loaded: {len(dataframe)} rows. Columns: {columns}"
 

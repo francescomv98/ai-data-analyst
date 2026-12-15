@@ -198,3 +198,47 @@ def test_long_text_examples_are_shortened():
 
     assert columns[0]["examples"] == ["x" * DataFrameManager.MAX_EXAMPLE_LENGTH]
 
+def test_date_filter_without_time_matches_the_whole_day():
+    dataframe = pd.DataFrame(
+        {
+            "Date": pd.to_datetime(["2025-01-03 09:15", "2025-01-03 17:40", "2025-01-04 10:00"]),
+            "Revenue": [10, 20, 30]
+        }
+    )
+
+    def total(operator: str) -> float:
+        return analyze(
+            dataframe,
+            operation="sum",
+            value_column="Revenue",
+            filters=[Filter(column="Date", operator=operator, value="2025-01-03")]
+        ).value
+
+    assert total("equals") == 30
+    assert total("less_or_equal") == 30
+    assert total("greater_than") == 30
+    assert total("not_equals") == 30
+
+def test_date_filter_with_time_is_exact():
+    dataframe = pd.DataFrame(
+        {
+            "Date": pd.to_datetime(["2025-01-03 09:15", "2025-01-03 17:40"]),
+            "Revenue": [10, 20]
+        }
+    )
+
+    result = analyze(
+        dataframe,
+        operation="sum",
+        value_column="Revenue",
+        filters=[Filter(column="Date", operator="greater_than", value="2025-01-03 12:00")]
+    )
+
+    assert result.value == 20
+
+def test_column_descriptions_are_computed_once(sample_dataframe):
+    first = DataFrameManager(sample_dataframe).describe_columns()
+
+    # A new manager on the same data reuses the saved description.
+    assert DataFrameManager(sample_dataframe).describe_columns() is first
+
