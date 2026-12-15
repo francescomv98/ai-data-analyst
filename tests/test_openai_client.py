@@ -12,7 +12,7 @@ def test_detect_action_returns_valid_action():
     mock_response = Mock()
     mock_response.output_text = "top_products"
 
-    with patch.object(client.client.responses, "create", return_value=mock_response,):
+    with patch.object(client.client.responses, "create", return_value=mock_response):
         result = client.detect_action("What are the top products?")
 
     assert result == "top_products"
@@ -42,6 +42,7 @@ def test_detect_action_handles_openai_failure():
     with patch.object(client.client.responses, "create", side_effect=Exception("API error")):
         with pytest.raises(RuntimeError):
             client.detect_action("Show monthly revenue")
+
 def test_detect_action_ignores_quotes_and_case():
     client = OpenAIClient()
 
