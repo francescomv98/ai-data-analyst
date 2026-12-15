@@ -65,6 +65,7 @@ def test_load_dirty_csv():
 
     with pytest.raises(ValueError):
         DataLoader.load_csv(file_path)
+
 def test_load_csv_with_invalid_dates(tmp_path):
     file_path = tmp_path / "bad_dates.csv"
     file_path.write_text(
@@ -80,3 +81,23 @@ def test_revenue_is_numeric_after_loading():
     dataframe = DataLoader.load_csv(DATA_DIR / "sales.csv")
 
     assert pd.api.types.is_numeric_dtype(dataframe["Revenue"])
+
+def test_dates_are_parsed_after_loading():
+    dataframe = DataLoader.load_csv(DATA_DIR / "sales.csv")
+
+    assert pd.api.types.is_datetime64_any_dtype(dataframe["Date"])
+
+def test_load_invalid_csv():
+    with pytest.raises(ValueError):
+        DataLoader.load_csv(DATA_DIR / "sales_invalid.csv")
+
+def test_load_csv_with_spaces_in_header(tmp_path):
+    file_path = tmp_path / "spaces.csv"
+    file_path.write_text(
+        "Date, Product, Region, Revenue\n"
+        "2025-01-03,Laptop,North,1500\n"
+    )
+
+    dataframe = DataLoader.load_csv(file_path)
+
+    assert list(dataframe.columns) == ["Date", "Product", "Region", "Revenue"]
