@@ -18,6 +18,19 @@ class DataLoader:
     # optional ',' decimal part, e.g. "1500", "1.500", "1.500,50", "200,5".
     ITALIAN_NUMBER = r"-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?"
 
+    # The same with ',' for thousands, as Excel writes formatted numbers in
+    # English: "1,500", "1,500.50".
+    ENGLISH_THOUSANDS = r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?"
+
+    # Excel saves numbers as they are displayed, e.g. "€ 1.500,00" or "12%":
+    # currency symbols, percent signs and non-breaking spaces are removed
+    # before parsing. Ordinary spaces inside a value are kept, so that values
+    # like phone numbers ("+39 333 1234567") stay text.
+    NUMBER_DECORATIONS = r"[€$£%\u00a0\u202f]"
+
+    # A UTC offset after a time, e.g. "10:00:00+01:00" or "10:00Z".
+    TIME_WITH_OFFSET = r"(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|[+-]\d{2}:?\d{2})$"
+
     @staticmethod
     def load_csv(file_path: str | Path) -> pd.DataFrame:
         """
@@ -27,6 +40,8 @@ class DataLoader:
         from the header line, and the type of each column is detected from its
         values: columns whose values are all numbers become numeric, columns
         whose values are all dates become datetimes, the others stay text.
+        Numbers can have currency symbols, a percent sign and thousands
+        separators; dates keep the time as written, without the UTC offset.
 
         Files separated by ';' are read with the Italian conventions of Excel:
         decimal comma, '.' for thousands and day/month/year dates.
@@ -174,6 +189,8 @@ class DataLoader:
         Convert values to numbers; values that are not numbers become NaN.
         """
 
+        values = values.str.replace(DataLoader.NUMBER_DECORATIONS, "", regex=True).str.strip()
+
         if italian:
             # In an Italian file "1.500,50" means 1500.5 and "1.500" means 1500.
             # Values that do not follow that format, like "1500.50", can only be
@@ -184,6 +201,9 @@ class DataLoader:
                 ~italian_values,
                 values.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
             )
+        else:
+            thousands = values.str.fullmatch(DataLoader.ENGLISH_THOUSANDS, na=False)
+            values = values.where(~thousands, values.str.replace(",", "", regex=False))
 
         return pd.to_numeric(values, errors="coerce")
 
@@ -194,7 +214,13 @@ class DataLoader:
 
         ISO dates (2025-01-03) are tried first because they are never ambiguous:
         pandas would read them as year-day-month when dayfirst is set.
+
+        UTC offsets are removed and the time is kept as written: files exported
+        in Italy mix +01:00 and +02:00 because of daylight saving time, and
+        pandas rejects a column with different offsets.
         """
+
+        values = values.str.replace(DataLoader.TIME_WITH_OFFSET, r"\1", regex=True)
 
         parsed = pd.to_datetime(values, format="ISO8601", errors="coerce")
 

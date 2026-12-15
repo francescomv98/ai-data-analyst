@@ -59,8 +59,10 @@ class DataFrameManager:
     The DataFrame is only read, never modified, so it is not copied.
     """
 
-    # How many values of a text column are shown to the LLM as examples.
+    # How many values of a text column are shown to the LLM as examples, and
+    # how long each one can be (a column of notes would fill the prompt).
     MAX_EXAMPLES = 10
+    MAX_EXAMPLE_LENGTH = 50
 
     def __init__(self, dataframe: pd.DataFrame) -> None:
         """
@@ -107,7 +109,9 @@ class DataFrameManager:
             if column_type == "text":
                 counts = values.value_counts()
                 description["distinct_values"] = len(counts)
-                description["examples"] = [str(value) for value in counts.index[:self.MAX_EXAMPLES]]
+                description["examples"] = [
+                    str(value)[:self.MAX_EXAMPLE_LENGTH] for value in counts.index[:self.MAX_EXAMPLES]
+                ]
             elif not values.empty:
                 low, high = values.min(), values.max()
 
@@ -158,13 +162,21 @@ class DataFrameManager:
 
         table = self._grouped(data, request, value_label)
 
-        if self.column_type(request.group_by) == "date":
+        by_date = self.column_type(request.group_by) == "date"
+
+        if by_date:
             title = f"{value_label} by {request.time_grain or 'month'}"
         else:
             title = f"{value_label} by {request.group_by}"
 
         if request.limit is not None:
-            title = f"{'Bottom' if request.sort == 'ascending' else 'Top'} {request.limit}: {title}"
+            # Without a ranking, dates keep their order: the limit keeps the first ones.
+            if by_date and request.sort is None:
+                position = "First"
+            else:
+                position = "Bottom" if request.sort == "ascending" else "Top"
+
+            title = f"{position} {request.limit}: {title}"
 
         return AnalysisResult(title=title + self._filters_text(request.filters), table=table)
 
@@ -276,6 +288,9 @@ class DataFrameManager:
                 result.index = result.index.start_time.strftime("%Y-%m-%d")
             else:
                 result.index = result.index.astype(str)
+        elif column_type == "number" and (result.index % 1 == 0).all():
+            # A number column with empty cells is float: show 2024, not 2024.0.
+            result.index = result.index.astype("int64")
 
         # Dates stay in date order unless a ranking was asked for.
         if request.sort is not None or column_type != "date":
