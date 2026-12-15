@@ -8,7 +8,6 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     openai_api_key: str
     chat_model: str = "gpt-4.1-mini"
-    upload_directory: str = "data/uploads"
     log_directory: str = "logs"
 
     model_config = SettingsConfigDict(
