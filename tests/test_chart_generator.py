@@ -1,42 +1,27 @@
+import pandas as pd
+import pytest
 from matplotlib.figure import Figure
 from src.chart_generator import ChartGenerator
-from src.dataframe_manager import DataFrameManager
 
-def test_monthly_revenue_chart(sample_dataframe):
-    """
-    Test monthly revenue chart generation.
-    """
+@pytest.fixture
+def table() -> pd.DataFrame:
+    return pd.DataFrame({"Region": ["North", "South"], "Total Revenue": [3200, 200]})
 
-    manager = DataFrameManager(sample_dataframe)
-
-    monthly_data = manager.get_monthly_revenue()
-
-    figure = ChartGenerator.plot_monthly_revenue(monthly_data)
+@pytest.mark.parametrize("chart_type", ["bar", "line", "pie"])
+def test_chart_types(table, chart_type):
+    figure = ChartGenerator.plot(table, chart_type, "Total Revenue by Region")
 
     assert isinstance(figure, Figure)
+    assert figure.axes[0].get_title() == "Total Revenue by Region"
 
-def test_top_products_chart(sample_dataframe):
-    """
-    Test top products chart generation.
-    """
+def test_axis_labels_come_from_the_columns(table):
+    axes = ChartGenerator.plot(table, "bar", "Title").axes[0]
 
-    manager = DataFrameManager(sample_dataframe)
+    assert axes.get_xlabel() == "Region"
+    assert axes.get_ylabel() == "Total Revenue"
 
-    products = manager.get_top_products()
+def test_pie_chart_rejects_negative_values():
+    table = pd.DataFrame({"Region": ["North", "South"], "Profit": [100, -50]})
 
-    figure = ChartGenerator.plot_top_products(products)
-
-    assert isinstance(figure, Figure)
-
-def test_region_chart(sample_dataframe):
-    """
-    Test region chart generation.
-    """
-
-    manager = DataFrameManager(sample_dataframe)
-
-    regions = manager.get_best_region()
-
-    figure = ChartGenerator.plot_best_region(regions)
-
-    assert isinstance(figure, Figure)
+    with pytest.raises(ValueError, match="positive"):
+        ChartGenerator.plot(table, "pie", "Profit")
