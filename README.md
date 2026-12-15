@@ -21,7 +21,8 @@ The goal of the project is to show a simple AI agent workflow: the LLM understan
 
 ## Features
 
-- CSV upload from the browser, with validation and clear error messages (missing columns, invalid revenue or dates, files that are not CSV)
+- CSV upload from the browser, with validation and clear error messages (missing columns, invalid revenue or dates, empty products or regions, files that are not CSV)
+- CSV files separated by `,`, `;` or tab, including the ones saved by Excel with Italian settings
 - Questions in natural language, classified by an OpenAI model
 - Average revenue, top products, best region and monthly revenue analysis
 - Charts generated automatically with Matplotlib
@@ -49,7 +50,7 @@ User question ──> OpenAI client ──> action (e.g. best_region)
           Answer + table + chart in Gradio
 ```
 
-1. The user uploads a CSV file. It is checked for required columns, valid revenue values and valid dates. Spaces around the column names are ignored, and revenue and dates are converted once, when the file is loaded.
+1. The user uploads a CSV file. It is checked for required columns, valid revenue values, valid dates and non-empty products and regions. Spaces around the column names are ignored, and revenue and dates are converted once, when the file is loaded.
 2. The user asks a question.
 3. The OpenAI client maps the question to one of the supported actions.
 4. The agent runs the matching Pandas analysis.
@@ -90,8 +91,8 @@ The file must contain these columns:
 | Column | Type | Example |
 |---|---|---|
 | `Date` | date | `2025-01-03` |
-| `Product` | text | `Laptop` |
-| `Region` | text | `North` |
+| `Product` | text, not empty | `Laptop` |
+| `Region` | text, not empty | `North` |
 | `Revenue` | number | `1500` |
 
 Example:
@@ -102,6 +103,8 @@ Date,Product,Region,Revenue
 2025-01-08,Monitor,East,800
 2025-01-15,Mouse,South,200
 ```
+
+The separator is detected automatically: `,`, `;` and tab are supported. Files separated by `;`, like the ones Excel saves with Italian settings, can write decimals with a comma (`1500,50`).
 
 The `data/` folder has a valid sample (`sales.csv`) and some broken files used to test the validation (`sales_dirty.csv`, `sales_empty.csv`, `sales_missing_columns.csv`, `sales_invalid.csv`).
 
@@ -130,6 +133,12 @@ python -m venv .venv
 
 # Linux / macOS
 source .venv/bin/activate
+```
+
+If PowerShell refuses to run the activation script ("running scripts is disabled on this system"), allow local scripts for your user once and then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
 Install the dependencies:
@@ -172,6 +181,8 @@ The `.env` file is listed in `.gitignore`, so your key is never committed. Commi
 
 Relative paths (like `LOG_DIRECTORY`) are relative to the project root.
 
+If the `.env` file is missing or the key is still `your_openai_api_key`, the app does not start and prints what to do. If the key is set but not valid, the interface answers "The OpenAI API key is not valid".
+
 ---
 
 ## Running the application
@@ -194,7 +205,7 @@ http://localhost:7860
 pytest
 ```
 
-The tests cover CSV loading and validation, the analysis operations, chart generation, the OpenAI client and the interface handlers. The OpenAI API is always mocked, so the tests need no API key, no network and no `.env` file.
+The tests cover CSV loading and validation, the analysis operations, chart generation, the configuration, the OpenAI client and the interface handlers. The OpenAI API is always mocked, so the tests need no API key, no network and no `.env` file.
 
 ---
 
