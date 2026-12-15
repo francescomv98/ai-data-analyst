@@ -25,3 +25,10 @@ def test_pie_chart_rejects_negative_values():
 
     with pytest.raises(ValueError, match="positive"):
         ChartGenerator.plot(table, "pie", "Profit")
+
+def test_pie_chart_rejects_groups_without_values():
+    table = pd.DataFrame({"Region": ["North", "South"], "Average Qty": [2.5, float("nan")]})
+
+    with pytest.raises(ValueError, match="positive value for every group"):
+        ChartGenerator.plot(table, "pie", "Average Qty")
+

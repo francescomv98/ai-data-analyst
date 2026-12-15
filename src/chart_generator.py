@@ -44,8 +44,9 @@ class ChartGenerator:
         ax = fig.subplots()
 
         if chart_type == "pie":
-            if (values < 0).any() or values.sum() <= 0:
-                raise ValueError("A pie chart needs positive values.")
+            # A group whose values are all empty has no value (NaN) and no slice.
+            if values.isna().any() or (values < 0).any() or values.sum() <= 0:
+                raise ValueError("A pie chart needs a positive value for every group.")
 
             ax.pie(values, labels=labels, autopct="%1.1f%%", startangle=90, counterclock=False)
             ax.set_title(title)
