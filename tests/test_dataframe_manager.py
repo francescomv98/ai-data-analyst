@@ -56,3 +56,23 @@ def test_monthly_revenue(sample_dataframe):
     assert "Revenue" in result.columns
 
     assert len(result) == 3
+
+def test_monthly_revenue_is_in_date_order():
+    dataframe = pd.DataFrame(
+        {
+            "Date": ["2025-02-10", "2024-12-05", "2025-01-20", "2025-02-11"],
+            "Revenue": [100, 200, 300, 400]
+        }
+    )
+
+    result = DataFrameManager(dataframe).get_monthly_revenue()
+
+    assert result["Month"].tolist() == ["2024-12", "2025-01", "2025-02"]
+    assert result["Revenue"].tolist() == [200, 300, 500]
+
+def test_manager_does_not_modify_dataframe(sample_dataframe):
+    original = sample_dataframe.copy()
+
+    DataFrameManager(sample_dataframe).get_monthly_revenue()
+
+    pd.testing.assert_frame_equal(sample_dataframe, original)
