@@ -1,14 +1,11 @@
 import csv
+import warnings
 from pathlib import Path
 import pandas as pd
 from src.utils.logger import logger
 
 class DataLoader:
     """Handles loading CSV files into pandas DataFrames."""
-
-    REQUIRED_COLUMNS = ("Date", "Product", "Region", "Revenue")
-
-    TEXT_COLUMNS = ("Product", "Region")
 
     # Separators recognised in the header line. Excel saves CSV files with ';'
     # when the system uses the comma as decimal separator (e.g. Italian).
@@ -26,11 +23,13 @@ class DataLoader:
         """
         Load a CSV file into a pandas DataFrame.
 
-        The separator (',', ';' or tab) is detected from the header line. Files
-        separated by ';' are read with the Italian conventions of Excel: decimal
-        comma, '.' for thousands and day/month/year dates. The 'Revenue' column
-        is converted to numbers and the 'Date' column to datetimes, so the
-        analysis does not have to parse them again.
+        Any columns are accepted. The separator (',', ';' or tab) is detected
+        from the header line, and the type of each column is detected from its
+        values: columns whose values are all numbers become numeric, columns
+        whose values are all dates become datetimes, the others stay text.
+
+        Files separated by ';' are read with the Italian conventions of Excel:
+        decimal comma, '.' for thousands and day/month/year dates.
 
         Args:
             file_path: Path to the CSV file.
@@ -56,7 +55,7 @@ class DataLoader:
         italian = separator == ";"
 
         try:
-            dataframe = DataLoader._read(file_path, separator, italian)
+            dataframe = DataLoader._read(file_path, separator)
         except pd.errors.EmptyDataError:
             logger.error("CSV file contains no data.")
             raise ValueError("CSV file contains no data.") from None
@@ -67,15 +66,14 @@ class DataLoader:
             logger.exception("Unexpected error while loading CSV.")
             raise RuntimeError("Unable to load the CSV file.") from e
 
-        # Header cells like " Revenue" would otherwise fail the column check.
-        dataframe.columns = dataframe.columns.astype(str).str.strip()
+        DataLoader._clean_column_names(dataframe)
 
         if dataframe.empty:
             logger.error("The uploaded CSV is empty.")
             raise ValueError("The uploaded CSV is empty.")
 
-        DataLoader._validate_columns(dataframe)
-        DataLoader._validate_data_types(dataframe, italian)
+        for column in dataframe.columns:
+            dataframe[column] = DataLoader._convert_column(dataframe[column], italian)
 
         logger.info(
             "CSV loaded successfully (%d rows, %d columns).",
@@ -86,20 +84,19 @@ class DataLoader:
         return dataframe
 
     @staticmethod
-    def _read(file_path: Path, separator: str, italian: bool) -> pd.DataFrame:
+    def _read(file_path: Path, separator: str) -> pd.DataFrame:
         """
-        Read the CSV, trying each supported encoding in turn.
+        Read the CSV as text, trying each supported encoding in turn.
 
-        Italian files are read as text so that numbers like "1.500" (one
-        thousand five hundred) are not turned into 1.5 by the CSV parser.
-
-        Only empty cells count as missing: by default pandas would also drop
-        real names such as "NA" (North America) or "None".
+        Every value is read as text and converted later by _convert_column, so
+        that numbers like "1.500" (one thousand five hundred in Italian) are not
+        turned into 1.5 by the CSV parser. Only empty cells count as missing: by
+        default pandas would also drop real names such as "NA" or "None".
         """
 
         options = {
             "sep": separator,
-            "dtype": str if italian else None,
+            "dtype": str,
             "keep_default_na": False,
             "na_values": [""]
         }
@@ -129,88 +126,82 @@ class DataLoader:
             return ","
 
     @staticmethod
-    def _validate_columns(dataframe: pd.DataFrame) -> None:
+    def _clean_column_names(dataframe: pd.DataFrame) -> None:
         """
-        Validate required CSV columns.
+        Strip spaces around the column names and reject duplicates.
         """
 
-        missing_columns = [column for column in DataLoader.REQUIRED_COLUMNS if column not in dataframe.columns]
+        dataframe.columns = dataframe.columns.astype(str).str.strip()
 
-        if missing_columns:
-            logger.error("Missing columns: %s", missing_columns)
-            raise ValueError("Missing required columns: " + ", ".join(missing_columns))
+        duplicated = dataframe.columns[dataframe.columns.duplicated()].unique().tolist()
+
+        if duplicated:
+            logger.error("Duplicate columns: %s", duplicated)
+            raise ValueError("Duplicate column names: " + ", ".join(duplicated))
 
     @staticmethod
-    def _validate_data_types(dataframe: pd.DataFrame, italian: bool = False) -> None:
+    def _convert_column(column: pd.Series, italian: bool) -> pd.Series:
         """
-        Validate the columns, converting 'Revenue' and 'Date' in place.
+        Convert a text column to numbers or dates when all its values allow it.
         """
-
-        dataframe["Revenue"] = DataLoader._check_invalid(
-            DataLoader._parse_revenue(dataframe["Revenue"], italian),
-            "Revenue"
-        )
-
-        dataframe["Date"] = DataLoader._check_invalid(
-            DataLoader._parse_dates(dataframe["Date"], dayfirst=italian),
-            "Date"
-        )
-
-        # Rows without a product or region would be left out of the rankings
-        # while still counting in the average, so the totals would not match.
-        for name in DataLoader.TEXT_COLUMNS:
-            column = dataframe[name]
-            empty_count = int((column.isna() | column.astype(str).str.strip().eq("")).sum())
-
-            if empty_count:
-                logger.error("Found %d empty %s values.", empty_count, name)
-                raise ValueError(f"{name} column contains {empty_count} empty values.")
-
-    @staticmethod
-    def _parse_revenue(column: pd.Series, italian: bool) -> pd.Series:
-        """
-        Convert revenue values to numbers; invalid values become NaN.
-        """
-
-        if not italian:
-            return pd.to_numeric(column, errors="coerce")
 
         values = column.str.strip()
 
-        # In an Italian file "1.500,50" means 1500.5 and "1.500" means 1500.
-        # Values that do not follow that format, like "1500.50", can only be
-        # dot decimals, so they are left to pd.to_numeric as they are.
-        italian_values = values.str.fullmatch(DataLoader.ITALIAN_NUMBER, na=False)
+        # Cells with only spaces are missing values too.
+        values = values.where(values.ne(""))
+        present = values.notna()
 
-        normalized = values.where(
-            ~italian_values,
-            values.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
-        )
+        if not present.any():
+            return values
 
-        return pd.to_numeric(normalized, errors="coerce")
+        numbers = DataLoader._parse_numbers(values, italian)
+
+        if numbers[present].notna().all():
+            return numbers
+
+        # Words like "May" would otherwise be read as dates of year 1.
+        if values[present].str.contains(r"\d").all():
+            dates = DataLoader._parse_dates(values, dayfirst=italian)
+
+            if dates[present].notna().all():
+                return dates
+
+        return values
 
     @staticmethod
-    def _parse_dates(column: pd.Series, dayfirst: bool) -> pd.Series:
+    def _parse_numbers(values: pd.Series, italian: bool) -> pd.Series:
         """
-        Convert dates; invalid values become NaT.
+        Convert values to numbers; values that are not numbers become NaN.
+        """
+
+        if italian:
+            # In an Italian file "1.500,50" means 1500.5 and "1.500" means 1500.
+            # Values that do not follow that format, like "1500.50", can only be
+            # dot decimals, so they are left to pd.to_numeric as they are.
+            italian_values = values.str.fullmatch(DataLoader.ITALIAN_NUMBER, na=False)
+
+            values = values.where(
+                ~italian_values,
+                values.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
+            )
+
+        return pd.to_numeric(values, errors="coerce")
+
+    @staticmethod
+    def _parse_dates(values: pd.Series, dayfirst: bool) -> pd.Series:
+        """
+        Convert values to dates; values that are not dates become NaT.
 
         ISO dates (2025-01-03) are tried first because they are never ambiguous:
         pandas would read them as year-day-month when dayfirst is set.
         """
 
-        parsed = pd.to_datetime(column, format="ISO8601", errors="coerce")
+        parsed = pd.to_datetime(values, format="ISO8601", errors="coerce")
 
-        if parsed.isna().any():
-            parsed = pd.to_datetime(column, errors="coerce", dayfirst=dayfirst)
+        if (parsed.isna() & values.notna()).any():
+            # Pandas warns when it cannot infer a single format for the column.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                parsed = pd.to_datetime(values, errors="coerce", dayfirst=dayfirst)
 
         return parsed
-
-    @staticmethod
-    def _check_invalid(converted: pd.Series, name: str) -> pd.Series:
-        invalid_count = int(converted.isna().sum())
-
-        if invalid_count:
-            logger.error("Found %d invalid %s values.", invalid_count, name)
-            raise ValueError(f"{name} column contains {invalid_count} invalid values.")
-
-        return converted

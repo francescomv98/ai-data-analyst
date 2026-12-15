@@ -1,11 +1,12 @@
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from src.analysis_request import ChartType
 from src.utils.logger import logger
 
 class ChartGenerator:
     """
-    Generates charts from processed data.
+    Generates charts from analysis results.
 
     Figures are built with the object-oriented API instead of pyplot: pyplot keeps
     every figure alive until it is closed, and it isn't safe to use from the worker
@@ -13,102 +14,58 @@ class ChartGenerator:
     """
 
     @staticmethod
-    def plot_monthly_revenue(dataframe: pd.DataFrame) -> Figure:
+    def plot(table: pd.DataFrame, chart_type: ChartType, title: str) -> Figure:
         """
-        Generate a line chart showing monthly revenue.
+        Draw a chart of a two-column table: labels in the first column, values
+        in the second.
 
         Args:
-            dataframe: DataFrame containing 'Month' and 'Revenue'.
+            table: The table to draw, e.g. regions and their total revenue.
+            chart_type: 'bar', 'line' or 'pie'.
+            title: The chart title.
 
         Returns:
             A Matplotlib Figure.
+
+        Raises:
+            ValueError: If the table cannot be drawn as the requested chart.
         """
 
-        logger.info("Generating monthly revenue chart.")
+        logger.info("Generating %s chart.", chart_type)
 
-        ChartGenerator._check_columns(dataframe, "Month", "Revenue")
+        if len(table.columns) != 2:
+            raise ValueError("A chart needs a table with a label column and a value column.")
 
-        fig, ax = ChartGenerator._new_chart()
+        label_column, value_column = table.columns
+        labels = table[label_column].astype(str)
+        values = table[value_column]
 
-        ax.plot(
-            dataframe["Month"],
-            dataframe["Revenue"],
-            marker="o",
-            linewidth=2
-        )
-
-        ChartGenerator._style(ax, "Monthly Revenue", "Month")
-
-        logger.info("Chart generated successfully.")
-
-        return fig
-
-    @staticmethod
-    def plot_top_products(dataframe: pd.DataFrame) -> Figure:
-        """
-        Generate a bar chart of the top products.
-        """
-
-        logger.info("Generating top products chart.")
-
-        ChartGenerator._check_columns(dataframe, "Product", "Revenue")
-
-        fig, ax = ChartGenerator._new_chart()
-
-        ax.bar(
-            dataframe["Product"].astype(str),
-            dataframe["Revenue"]
-        )
-
-        ChartGenerator._style(ax, "Top Products", "Product")
-
-        logger.info("Chart generated successfully.")
-
-        return fig
-
-    @staticmethod
-    def plot_best_region(dataframe: pd.DataFrame) -> Figure:
-        """
-        Generate a bar chart of revenue by region.
-        """
-
-        logger.info("Generating region chart.")
-
-        ChartGenerator._check_columns(dataframe, "Region", "Revenue")
-
-        fig, ax = ChartGenerator._new_chart()
-
-        ax.bar(
-            dataframe["Region"].astype(str),
-            dataframe["Revenue"]
-        )
-
-        ChartGenerator._style(ax, "Revenue by Region", "Region")
-
-        logger.info("Chart generated successfully.")
-
-        return fig
-
-    @staticmethod
-    def _check_columns(dataframe: pd.DataFrame, *columns: str) -> None:
-        missing = [column for column in columns if column not in dataframe.columns]
-
-        if missing:
-            logger.error("Missing required columns for chart generation.")
-            names = " and ".join(f"'{column}'" for column in columns)
-            raise ValueError(f"The DataFrame must contain {names} columns.")
-
-    @staticmethod
-    def _new_chart() -> tuple[Figure, Axes]:
         fig = Figure(figsize=(8, 5), constrained_layout=True)
         ax = fig.subplots()
-        return fig, ax
+
+        if chart_type == "pie":
+            if (values < 0).any() or values.sum() <= 0:
+                raise ValueError("A pie chart needs positive values.")
+
+            ax.pie(values, labels=labels, autopct="%1.1f%%", startangle=90, counterclock=False)
+            ax.set_title(title)
+        else:
+            if chart_type == "line":
+                ax.plot(labels, values, marker="o", linewidth=2)
+            else:
+                ax.bar(labels, values)
+
+            ChartGenerator._style(ax, title, label_column, value_column)
+
+        logger.info("Chart generated successfully.")
+
+        return fig
 
     @staticmethod
-    def _style(ax: Axes, title: str, x_label: str) -> None:
+    def _style(ax: Axes, title: str, x_label: str, y_label: str) -> None:
         ax.set_title(title)
         ax.set_xlabel(x_label)
-        ax.set_ylabel("Revenue")
+        ax.set_ylabel(y_label)
 
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)

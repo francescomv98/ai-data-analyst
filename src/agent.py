@@ -1,4 +1,3 @@
-from collections.abc import Callable
 import pandas as pd
 from matplotlib.figure import Figure
 from src.chart_generator import ChartGenerator
@@ -9,27 +8,28 @@ from src.utils.logger import logger
 def _result(message: str, table: pd.DataFrame | None = None, chart: Figure | None = None) -> dict:
     return {"message": message, "table": table, "chart": chart}
 
+def _format_value(value: float | int) -> str:
+    if isinstance(value, int) or float(value).is_integer():
+        return f"{int(value):,}"
+
+    return f"{value:,.2f}"
+
 class Agent:
     """
     Orchestrates the interaction between the LLM and the data analysis tools.
+
+    The LLM only chooses the analysis; Pandas computes every number.
     """
 
     def __init__(self, dataframe: pd.DataFrame, llm: OpenAIClient | None = None) -> None:
         """
         Args:
             dataframe: The data to analyze.
-            llm: Client used to classify the requests. Pass one to reuse it
+            llm: Client used to understand the questions. Pass one to reuse it
                 across requests; a new one is created otherwise.
         """
         self.manager = DataFrameManager(dataframe)
         self.llm = llm or OpenAIClient()
-
-        self.actions: dict[str, Callable[[], dict]] = {
-            "average_revenue": self._average_revenue,
-            "top_products": self._top_products,
-            "best_region": self._best_region,
-            "monthly_revenue": self._monthly_revenue
-        }
 
     def process_request(self, user_request: str) -> dict:
         """
@@ -40,48 +40,29 @@ class Agent:
 
         Returns:
             Dictionary with the 'message', 'table' and 'chart' of the response.
+
+        Raises:
+            ValueError: If the analysis does not fit the data.
+            RuntimeError: If the question could not be sent to the LLM.
         """
 
         logger.info("Processing user request.")
 
-        action = self.llm.detect_action(user_request)
+        request = self.llm.plan_analysis(user_request, self.manager.describe_columns())
 
-        handler = self.actions.get(action)
+        if not request.supported:
+            logger.warning("Unsupported request: %s", request.reason)
+            reason = f" {request.reason}" if request.reason else ""
+            return _result(f"Sorry, I can't answer this question with the data in the file.{reason}")
 
-        if handler is None:
-            logger.warning("Unsupported action: %s", action)
-            return _result("Sorry, I couldn't understand your request.")
+        result = self.manager.analyze(request)
 
-        return handler()
+        if result.table is None:
+            return _result(f"{result.title}: {_format_value(result.value)}")
 
-    def _average_revenue(self) -> dict:
-        average = self.manager.get_average_revenue()
+        chart = None
 
-        return _result(f"Average revenue: {average:,.2f}")
+        if request.chart is not None:
+            chart = ChartGenerator.plot(result.table, request.chart, result.title)
 
-    def _top_products(self) -> dict:
-        dataframe = self.manager.get_top_products()
-
-        return _result(
-            "Top products by revenue.",
-            dataframe,
-            ChartGenerator.plot_top_products(dataframe)
-        )
-
-    def _best_region(self) -> dict:
-        dataframe = self.manager.get_best_region()
-
-        return _result(
-            "Regions ranked by revenue.",
-            dataframe,
-            ChartGenerator.plot_best_region(dataframe)
-        )
-
-    def _monthly_revenue(self) -> dict:
-        dataframe = self.manager.get_monthly_revenue()
-
-        return _result(
-            "Monthly revenue.",
-            dataframe,
-            ChartGenerator.plot_monthly_revenue(dataframe)
-        )
+        return _result(f"{result.title}.", result.table, chart)

@@ -4,6 +4,7 @@ import pandas as pd
 from matplotlib.figure import Figure
 from src.agent import Agent
 from src.data_loader import DataLoader
+from src.dataframe_manager import DataFrameManager
 from src.llm.openai_client import OpenAIClient
 from src.utils.logger import logger
 
@@ -43,7 +44,11 @@ def upload_csv(file_path: str | None) -> tuple[pd.DataFrame | None, str]:
 
     logger.info("CSV uploaded successfully.")
 
-    return dataframe, f"File loaded: {len(dataframe)} rows."
+    # Show the detected columns, so the user knows what can be asked.
+    manager = DataFrameManager(dataframe)
+    columns = ", ".join(f"`{column}` ({manager.column_type(column)})" for column in dataframe.columns)
+
+    return dataframe, f"File loaded: {len(dataframe)} rows. Columns: {columns}"
 
 def analyze_request(dataframe: pd.DataFrame | None, question: str | None) -> AnalysisOutput:
     """
@@ -79,7 +84,8 @@ def create_interface() -> gr.Blocks:
             """
             # AI Data Analyst
 
-            Upload a CSV file and ask questions in natural language.
+            Upload a CSV file with any columns and ask questions in natural language:
+            totals, averages, counts, rankings and trends, with a chart.
             """
         )
 
@@ -89,14 +95,16 @@ def create_interface() -> gr.Blocks:
 
         upload_status = gr.Markdown()
 
-        question = gr.Textbox(label="Question", placeholder="Example: Show the top 5 products")
+        question = gr.Textbox(label="Question", placeholder="Example: Total revenue by region")
 
+        # The examples refer to the columns of data/sales.csv.
         gr.Examples(
             examples=[
-                ["Show the top 5 products"],
+                ["Show the top 5 products by revenue"],
                 ["What is the average revenue?"],
-                ["Which region performs best?"],
-                ["Plot monthly revenue"]
+                ["Plot monthly revenue in the North region"],
+                ["Share of revenue by region as a pie chart"],
+                ["How many sales were there per product?"]
             ],
             inputs=question
         )
