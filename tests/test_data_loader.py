@@ -217,3 +217,20 @@ def test_load_csv_with_empty_text_values(tmp_path, column, rows):
 
     with pytest.raises(ValueError, match=f"{column} column contains 2 empty values"):
         DataLoader.load_csv(file_path)
+
+@pytest.mark.parametrize("separator", [",", ";"])
+def test_load_csv_keeps_names_like_na(tmp_path, separator):
+    """
+    "NA" (North America) and "None" are real names, not missing values.
+    """
+
+    file_path = tmp_path / "na.csv"
+    file_path.write_text(
+        separator.join(["Date", "Product", "Region", "Revenue"]) + "\n"
+        + separator.join(["2025-01-03", "None", "NA", "10"]) + "\n"
+    )
+
+    dataframe = DataLoader.load_csv(file_path)
+
+    assert dataframe["Product"].tolist() == ["None"]
+    assert dataframe["Region"].tolist() == ["NA"]

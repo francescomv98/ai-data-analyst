@@ -92,15 +92,27 @@ class DataLoader:
 
         Italian files are read as text so that numbers like "1.500" (one
         thousand five hundred) are not turned into 1.5 by the CSV parser.
+
+        Only empty cells count as missing: by default pandas would also drop
+        real names such as "NA" (North America) or "None".
         """
 
-        for encoding in DataLoader.ENCODINGS[:-1]:
+        options = {
+            "sep": separator,
+            "dtype": str if italian else None,
+            "keep_default_na": False,
+            "na_values": [""]
+        }
+
+        *first_encodings, last_encoding = DataLoader.ENCODINGS
+
+        for encoding in first_encodings:
             try:
-                return pd.read_csv(file_path, sep=separator, encoding=encoding, dtype=str if italian else None)
+                return pd.read_csv(file_path, encoding=encoding, **options)
             except UnicodeDecodeError:
                 logger.info("File is not %s, trying the next encoding.", encoding)
 
-        return pd.read_csv(file_path, sep=separator, encoding=DataLoader.ENCODINGS[-1], dtype=str if italian else None)
+        return pd.read_csv(file_path, encoding=last_encoding, **options)
 
     @staticmethod
     def _detect_separator(file_path: Path) -> str:
