@@ -148,3 +148,41 @@ def test_load_csv_keeps_names_like_na(write_csv, separator):
 
     assert dataframe["Product"].tolist() == ["None"]
     assert dataframe["Region"].tolist() == ["NA"]
+
+def test_currency_and_percent_values_are_numbers(write_csv):
+    """
+    Excel saves numbers as they are displayed, with symbols.
+    """
+
+    dataframe = DataLoader.load_csv(write_csv(
+        "Product;Price;Discount\n"
+        "A;€ 1.500,00;12%\n"
+        "B;250,50\u00a0€;5,5%\n"
+    ))
+
+    assert dataframe["Price"].tolist() == [1500, 250.5]
+    assert dataframe["Discount"].tolist() == [12, 5.5]
+
+def test_english_thousands_separator(write_csv):
+    dataframe = DataLoader.load_csv(write_csv('Product,Revenue\nA,"$1,500.50"\nB,200\n'))
+
+    assert dataframe["Revenue"].tolist() == [1500.5, 200]
+
+def test_phone_numbers_stay_text(write_csv):
+    dataframe = DataLoader.load_csv(write_csv("Name,Phone\nAnna,+39 333 1234567\nLuca,+39 347 7654321\n"))
+
+    assert dataframe["Phone"].tolist() == ["+39 333 1234567", "+39 347 7654321"]
+
+def test_dates_with_different_utc_offsets(write_csv):
+    """
+    Daylight saving time mixes +01:00 and +02:00: the time is kept as written.
+    """
+
+    dataframe = DataLoader.load_csv(write_csv(
+        "Date,Revenue\n"
+        "2025-01-03T10:00:00+01:00,10\n"
+        "2025-07-03T10:00:00+02:00,20\n"
+    ))
+
+    assert dataframe["Date"].dt.strftime("%Y-%m-%d %H:%M").tolist() == ["2025-01-03 10:00", "2025-07-03 10:00"]
+

@@ -176,3 +176,25 @@ def test_manager_does_not_modify_dataframe(sample_dataframe):
     )
 
     pd.testing.assert_frame_equal(sample_dataframe, original)
+
+def test_group_by_number_column_with_missing_values():
+    # The column is float because of the empty cell: labels must stay 2024, not 2024.0.
+    dataframe = pd.DataFrame({"Year": [2023, 2024, None], "Revenue": [10, 20, 5]})
+
+    result = analyze(dataframe, operation="sum", value_column="Revenue", group_by="Year")
+
+    assert result.table["Year"].tolist() == [2024, 2023]
+
+def test_limit_on_dates_without_ranking_keeps_the_first_periods(sample_dataframe):
+    result = analyze(sample_dataframe, operation="sum", value_column="Revenue", group_by="Date", limit=2)
+
+    assert result.table["Date"].tolist() == ["2025-01", "2025-02"]
+    assert result.title == "First 2: Total Revenue by month"
+
+def test_long_text_examples_are_shortened():
+    dataframe = pd.DataFrame({"Notes": ["x" * 200]})
+
+    columns = DataFrameManager(dataframe).describe_columns()
+
+    assert columns[0]["examples"] == ["x" * DataFrameManager.MAX_EXAMPLE_LENGTH]
+
